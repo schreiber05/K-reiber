@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Star Dodge</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101114;
+        --panel: #1a1d23;
+        --panel-strong: #232833;
+        --text: #f5f7fb;
+        --muted: #aeb7c7;
+        --line: #333a46;
+        --accent: #ffd166;
+        --accent-2: #2dd4bf;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: radial-gradient(circle at 20% 10%, rgba(45, 212, 191, 0.16), transparent 30%), var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      button, input { font: inherit; }
+      button { border: 0; cursor: pointer; }
+
+      .app-shell {
+        width: min(1180px, 100%);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 18px;
+      }
+
+      .game-layout, .side-panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.34);
+      }
+
+      .game-layout { overflow: hidden; }
+
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        margin: 0 0 4px;
+        color: var(--accent-2);
+        font-size: 0.78rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1, h2, p { margin-top: 0; }
+      h1 { margin-bottom: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); }
+
+      .score-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(72px, 1fr));
+        gap: 8px;
+        min-width: min(360px, 100%);
+      }
+
+      .score-strip span {
+        display: grid;
+        gap: 2px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        color: var(--muted);
+        background: var(--panel-strong);
+        font-size: 0.76rem;
+      }
+
+      .score-strip strong { color: var(--text); font-size: 1.12rem; }
+
+      .play-stage {
+        position: relative;
+        aspect-ratio: 900 / 560;
+        width: 100%;
+        background: #080a0f;
+      }
+
+      canvas { display: block; width: 100%; height: 100%; }
+
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: rgba(8, 10, 15, 0.68);
+        backdrop-filter: blur(5px);
+        padding: 20px;
+      }
+
+      .overlay.is-visible { display: grid; }
+
+      .overlay-panel {
+        width: min(420px, 100%);
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(26, 29, 35, 0.94);
+        text-align: center;
+      }
+
+      .overlay-panel h2 { margin-bottom: 8px; font-size: 1.35rem; }
+      .overlay-panel p { color: var(--muted); margin-bottom: 18px; }
+
+      #startButton, .score-form button, .secondary-button {
+        min-height: 42px;
+        border-radius: 6px;
+        padding: 0 16px;
+        color: #111318;
+        background: var(--accent);
+        font-weight: 800;
+      }
+
+      .controls-row {
+        display: grid;
+        grid-template-columns: 80px 1fr 80px;
+        gap: 10px;
+        padding: 14px;
+        border-top: 1px solid var(--line);
+      }
+
+      .control-button, .secondary-button { height: 48px; }
+
+      .control-button {
+        border-radius: 6px;
+        background: var(--panel-strong);
+        color: var(--text);
+        border: 1px solid var(--line);
+        font-size: 1.25rem;
+      }
+
+      .secondary-button { background: var(--accent-2); }
+      .side-panel { padding: 18px; }
+
+      .panel-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .panel-heading h2 { margin-bottom: 0; font-size: 1.2rem; }
+
+      #saveMode {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 9px;
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      .score-form { display: grid; gap: 8px; margin-bottom: 16px; }
+      .score-form label { color: var(--muted); font-size: 0.86rem; }
+      .input-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+      input {
+        min-width: 0;
+        height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0 12px;
+        background: #11151c;
+        color: var(--text);
+      }
+
+      .leaderboard {
+        list-style: none;
+        display: grid;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+      }
+
+      .leaderboard li {
+        display: grid;
+        grid-template-columns: 28px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 10px;
+        border-radius: 6px;
+        background: var(--panel-strong);
+        border: 1px solid var(--line);
+      }
+
+      .rank { color: var(--accent); font-weight: 800; }
+      .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .points { color: var(--accent-2); font-weight: 800; }
+
+      @media (max-width: 900px) {
+        body { padding: 12px; place-items: start center; }
+        .app-shell { grid-template-columns: 1fr; }
+        .topbar { align-items: stretch; flex-direction: column; }
+        .score-strip { min-width: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="game-layout">
+        <div class="topbar">
+          <div>
+            <p class="eyebrow">Firebase-ready arcade</p>
+            <h1>Star Dodge</h1>
+          </div>
+          <div class="score-strip" aria-live="polite">
+            <span>점수 <strong id="score">0</strong></span>
+            <span>최고 <strong id="bestScore">0</strong></span>
+            <span>생명 <strong id="lives">3</strong></span>
+          </div>
+        </div>
+
+        <div class="play-stage">
+          <canvas id="gameCanvas" width="900" height="560"></canvas>
+          <div id="overlay" class="overlay is-visible">
+            <div class="overlay-panel">
+              <h2>별은 모으고, 운석은 피하세요</h2>
+              <p>방향키, A/D, 또는 화면 버튼으로 이동합니다.</p>
+              <button id="startButton" type="button">게임 시작</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <button id="leftButton" class="control-button" type="button" aria-label="왼쪽으로 이동">◀</button>
+          <button id="pauseButton" class="secondary-button" type="button">일시정지</button>
+          <button id="rightButton" class="control-button" type="button" aria-label="오른쪽으로 이동">▶</button>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="panel-heading">
+          <h2>랭킹</h2>
+          <span id="saveMode">Local</span>
+        </div>
+        <form id="scoreForm" class="score-form">
+          <label for="playerName">이름</label>
+          <div class="input-row">
+            <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Player" />
+            <button type="submit">저장</button>
+          </div>
+        </form>
+        <ol id="leaderboard" class="leaderboard"></ol>
+      </aside>
+    </main>
+
+    <script type="module">
+      const firebaseConfig = {
+        apiKey: "",
+        authDomain: "",
+        projectId: "",
+        storageBucket: "",
+        messagingSenderId: "",
+        appId: ""
+      };
+      const leaderboardCollection = "starDodgeScores";
+      const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
+      const localKey = "star-dodge-leaderboard";
+      let db = null;
+      let firestoreApi = null;
+      let firebaseReady = false;
+
+      async function initScores() {
+        if (!hasFirebaseConfig) return { mode: "Local" };
+        try {
+          const [{ initializeApp }, firestore] = await Promise.all([
+            import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"),
+            import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js")
+          ]);
+          const app = initializeApp(firebaseConfig);
+          db = firestore.getFirestore(app);
+          firestoreApi = firestore;
+          firebaseReady = true;
+          return { mode: "Firebase" };
+        } catch (error) {
+          console.warn("Firebase unavailable, using local leaderboard.", error);
+          return { mode: "Local" };
+        }
+      }
+
+      async function saveScore(name, score) {
+        const cleanName = String(name || "Player").trim().slice(0, 16) || "Player";
+        const safeScore = Math.max(0, Number(score) || 0);
+        if (firebaseReady && db) {
+          await firestoreApi.addDoc(firestoreApi.collection(db, leaderboardCollection), {
+            name: cleanName,
+            score: safeScore,
+            createdAt: firestoreApi.serverTimestamp()
+          });
+          return;
+        }
+        const scores = readLocalScores();
+        scores.push({ name: cleanName, score: safeScore, createdAt: Date.now() });
+        localStorage.setItem(localKey, JSON.stringify(scores.slice(-50)));
+      }
+
+      async function getScores() {
+        if (firebaseReady && db) {
+          const queryRef = firestoreApi.query(
+            firestoreApi.collection(db, leaderboardCollection),
+            firestoreApi.orderBy("score", "desc"),
+            firestoreApi.limit(8)
+          );
+          const snapshot = await firestoreApi.getDocs(queryRef);
+          return snapshot.docs.map((doc) => doc.data());
+        }
+        return readLocalScores().sort((a, b) => b.score - a.score).slice(0, 8);
+      }
+
+      function readLocalScores() {
+        try { return JSON.parse(localStorage.getItem(localKey) || "[]"); }
+        catch { return []; }
+      }
+
+      const canvas = document.querySelector("#gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.querySelector("#score");
+      const bestScoreEl = document.querySelector("#bestScore");
+      const livesEl = document.querySelector("#lives");
+      const overlay = document.querySelector("#overlay");
+      const startButton = document.querySelector("#startButton");
+      const pauseButton = document.querySelector("#pauseButton");
+      const leftButton = document.querySelector("#leftButton");
+      const rightButton = document.querySelector("#rightButton");
+      const scoreForm = document.querySelector("#scoreForm");
+      const playerName = document.querySelector("#playerName");
+      const leaderboard = document.querySelector("#leaderboard");
+      const saveMode = document.querySelector("#saveMode");
+
+      const state = {
+        running: false,
+        paused: false,
+        score: 0,
+        scoreCarry: 0,
+        lastFinalScore: 0,
+        lives: 3,
+        best: Number(localStorage.getItem("star-dodge-best") || 0),
+        lastTime: 0,
+        spawnTimer: 0,
+        starTimer: 0,
+        keys: new Set(),
+        player: { x: 450, y: 498, width: 58, height: 26, speed: 520 },
+        meteors: [],
+        stars: [],
+        particles: []
+      };
+
+      bestScoreEl.textContent = state.best;
+
+      function resetGame() {
+        state.running = true;
+        state.paused = false;
+        state.score = 0;
+        state.scoreCarry = 0;
+        state.lastFinalScore = 0;
+        state.lives = 3;
+        state.spawnTimer = 0;
+        state.starTimer = 0;
+        state.meteors = [];
+        state.stars = [];
+        state.particles = [];
+        state.player.x = canvas.width / 2;
+        state.lastTime = performance.now();
+        overlay.classList.remove("is-visible");
+        pauseButton.textContent = "일시정지";
+        updateHud();
+        requestAnimationFrame(loop);
+      }
+
+      function loop(time) {
+        const dt = Math.min((time - state.lastTime) / 1000, 0.032);
+        state.lastTime = time;
+        if (state.running && !state.paused) update(dt);
+        draw();
+        if (state.running) requestAnimationFrame(loop);
+      }
+
+      function update(dt) {
+        const direction = (state.keys.has("ArrowRight") || state.keys.has("KeyD") ? 1 : 0) -
+          (state.keys.has("ArrowLeft") || state.keys.has("KeyA") ? 1 : 0);
+        state.player.x = clamp(state.player.x + direction * state.player.speed * dt, 34, canvas.width - 34);
+        state.spawnTimer -= dt;
+        state.starTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          state.spawnTimer = Math.max(0.28, 0.85 - state.score / 2600);
+          state.meteors.push(createMeteor());
+        }
+        if (state.starTimer <= 0) {
+          state.starTimer = 1.25;
+          state.stars.push(createStar());
+        }
+        moveFallingObjects(state.meteors, dt);
+        moveFallingObjects(state.stars, dt);
+        updateParticles(dt);
+        checkCollisions();
+        state.scoreCarry += 34 * dt;
+        if (state.scoreCarry >= 1) {
+          const points = Math.floor(state.scoreCarry);
+          state.score += points;
+          state.scoreCarry -= points;
+        }
+        updateHud();
+      }
+
+      function createMeteor() {
+        const radius = random(16, 34);
+        return {
+          x: random(radius, canvas.width - radius),
+          y: -radius,
+          radius,
+          vy: random(170, 305) + state.score / 18,
+          spin: random(-4, 4),
+          angle: random(0, Math.PI * 2)
+        };
+      }
+
+      function createStar() {
+        return { x: random(26, canvas.width - 26), y: -24, radius: 15, vy: random(115, 185) };
+      }
+
+      function moveFallingObjects(items, dt) {
+        for (const item of items) {
+          item.y += item.vy * dt;
+          item.angle = (item.angle || 0) + (item.spin || 1) * dt;
+        }
+        for (let i = items.length - 1; i >= 0; i -= 1) {
+          if (items[i].y > canvas.height + 60) items.splice(i, 1);
+        }
+      }
+
+      function checkCollisions() {
+        const ship = state.player;
+        for (let i = state.meteors.length - 1; i >= 0; i -= 1) {
+          const meteor = state.meteors[i];
+          if (circleRect(meteor, ship)) {
+            burst(meteor.x, meteor.y, "#ff6b6b", 14);
+            state.meteors.splice(i, 1);
+            state.lives -= 1;
+            shakeCanvas();
+            if (state.lives <= 0) endGame();
+          }
+        }
+        for (let i = state.stars.length - 1; i >= 0; i -= 1) {
+          const star = state.stars[i];
+          if (circleRect(star, ship)) {
+            burst(star.x, star.y, "#ffd166", 10);
+            state.stars.splice(i, 1);
+            state.score += 100;
+          }
+        }
+      }
+
+      function endGame() {
+        state.running = false;
+        state.lastFinalScore = state.score;
+        state.best = Math.max(state.best, state.score);
+        localStorage.setItem("star-dodge-best", String(state.best));
+        updateHud();
+        overlay.querySelector("h2").textContent = `게임 종료 · ${state.score}점`;
+        overlay.querySelector("p").textContent = "이름을 입력하고 랭킹에 저장해보세요.";
+        startButton.textContent = "다시 시작";
+        overlay.classList.add("is-visible");
+      }
+
+      function updateParticles(dt) {
+        for (const particle of state.particles) {
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.life -= dt;
+        }
+        for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+          if (state.particles[i].life <= 0) state.particles.splice(i, 1);
+        }
+      }
+
+      function burst(x, y, color, count) {
+        for (let i = 0; i < count; i += 1) {
+          state.particles.push({
+            x,
+            y,
+            color,
+            vx: random(-150, 150),
+            vy: random(-170, 80),
+            life: random(0.35, 0.8),
+            size: random(2, 5)
+          });
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawSpace();
+        for (const star of state.stars) drawStar(star.x, star.y, star.radius, star.angle);
+        for (const meteor of state.meteors) drawMeteor(meteor);
+        drawShip();
+        drawParticles();
+        if (state.paused) {
+          ctx.fillStyle = "rgba(8, 10, 15, 0.62)";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#f5f7fb";
+          ctx.font = "700 42px system-ui";
+          ctx.textAlign = "center";
+          ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2);
+        }
+      }
+
+      function drawSpace() {
+        const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        gradient.addColorStop(0, "#101827");
+        gradient.addColorStop(1, "#07090e");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        for (let i = 0; i < 70; i += 1) {
+          const x = (i * 131 + state.score * 0.15) % canvas.width;
+          const y = (i * 79 + state.score * 0.45) % canvas.height;
+          ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+        }
+      }
+
+      function drawShip() {
+        const { x, y } = state.player;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = "#2dd4bf";
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.lineTo(34, 22);
+        ctx.lineTo(12, 14);
+        ctx.lineTo(0, 24);
+        ctx.lineTo(-12, 14);
+        ctx.lineTo(-34, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f5f7fb";
+        ctx.beginPath();
+        ctx.arc(0, -5, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(-5, 20, 10, 16);
+        ctx.restore();
+      }
+
+      function drawMeteor(meteor) {
+        ctx.save();
+        ctx.translate(meteor.x, meteor.y);
+        ctx.rotate(meteor.angle);
+        ctx.fillStyle = "#8b5e3c";
+        ctx.beginPath();
+        for (let i = 0; i < 9; i += 1) {
+          const angle = (Math.PI * 2 * i) / 9;
+          const radius = meteor.radius * randomSeeded(meteor.x + i, 0.72, 1.08);
+          const x = Math.cos(angle) * radius;
+          const y = Math.sin(angle) * radius;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.beginPath();
+        ctx.arc(-meteor.radius * 0.24, -meteor.radius * 0.18, meteor.radius * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawStar(x, y, radius, angle = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        for (let i = 0; i < 10; i += 1) {
+          const r = i % 2 === 0 ? radius : radius * 0.42;
+          const a = -Math.PI / 2 + (i * Math.PI) / 5;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const particle of state.particles) {
+          ctx.globalAlpha = Math.max(0, particle.life);
+          ctx.fillStyle = particle.color;
+          ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = state.score;
+        bestScoreEl.textContent = state.best;
+        livesEl.textContent = state.lives;
+      }
+
+      function circleRect(circle, rect) {
+        const nearestX = clamp(circle.x, rect.x - rect.width / 2, rect.x + rect.width / 2);
+        const nearestY = clamp(circle.y, rect.y - rect.height / 2, rect.y + rect.height / 2);
+        const dx = circle.x - nearestX;
+        const dy = circle.y - nearestY;
+        return dx * dx + dy * dy < circle.radius * circle.radius;
+      }
+
+      function shakeCanvas() {
+        canvas.animate(
+          [
+            { transform: "translateX(0)" },
+            { transform: "translateX(-7px)" },
+            { transform: "translateX(7px)" },
+            { transform: "translateX(0)" }
+          ],
+          { duration: 190 }
+        );
+      }
+
+      async function renderScores() {
+        const scores = await getScores();
+        leaderboard.innerHTML = scores.length
+          ? scores.map((entry, index) => `
+            <li>
+              <span class="rank">${index + 1}</span>
+              <span class="name">${escapeHtml(entry.name || "Player")}</span>
+              <span class="points">${Number(entry.score || 0)}</span>
+            </li>`).join("")
+          : `<li><span class="rank">-</span><span class="name">첫 점수를 기다리는 중</span><span class="points">0</span></li>`;
+      }
+
+      function bindHold(button, code) {
+        const press = (event) => {
+          event.preventDefault();
+          state.keys.add(code);
+        };
+        const release = () => state.keys.delete(code);
+        button.addEventListener("pointerdown", press);
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointerleave", release);
+        button.addEventListener("pointercancel", release);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD", "Space"].includes(event.code)) event.preventDefault();
+        if (event.code === "Space" && state.running) togglePause();
+        state.keys.add(event.code);
+      });
+
+      window.addEventListener("keyup", (event) => state.keys.delete(event.code));
+      startButton.addEventListener("click", resetGame);
+      pauseButton.addEventListener("click", togglePause);
+      bindHold(leftButton, "ArrowLeft");
+      bindHold(rightButton, "ArrowRight");
+
+      scoreForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        await saveScore(playerName.value, state.lastFinalScore || state.best);
+        await renderScores();
+      });
+
+      function togglePause() {
+        if (!state.running) return;
+        state.paused = !state.paused;
+        pauseButton.textContent = state.paused ? "계속하기" : "일시정지";
+      }
+
+      function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+      function random(min, max) { return Math.random() * (max - min) + min; }
+      function randomSeeded(seed, min, max) {
+        const value = Math.sin(seed * 999) * 10000;
+        return min + (value - Math.floor(value)) * (max - min);
+      }
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"]/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;"
+        }[char]));
+      }
+
+      initScores().then(async ({ mode }) => {
+        saveMode.textContent = mode;
+        await renderScores();
+        draw();
+      });
+    </script>
+  </body>
+</html>
