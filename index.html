@@ -265,35 +265,20 @@
     </main>
 
     <script type="module">
-      const firebaseConfig = {
-        apiKey: "",
-        authDomain: "",
-        projectId: "",
-        storageBucket: "",
-        messagingSenderId: "",
-        appId: ""
-      };
+      const realtimeDatabaseUrl = "https://yura-4ca97-default-rtdb.firebaseio.com/";
       const leaderboardCollection = "starDodgeScores";
-      const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
       const localKey = "star-dodge-leaderboard";
-      let db = null;
-      let firestoreApi = null;
-      let firebaseReady = false;
+      let firebaseReady = Boolean(realtimeDatabaseUrl);
 
       async function initScores() {
-        if (!hasFirebaseConfig) return { mode: "Local" };
+        if (!firebaseReady) return { mode: "Local" };
         try {
-          const [{ initializeApp }, firestore] = await Promise.all([
-            import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"),
-            import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js")
-          ]);
-          const app = initializeApp(firebaseConfig);
-          db = firestore.getFirestore(app);
-          firestoreApi = firestore;
-          firebaseReady = true;
-          return { mode: "Firebase" };
+          const response = await fetch(databasePath(), { method: "GET" });
+          if (!response.ok) throw new Error(`Realtime Database read failed: ${response.status}`);
+          return { mode: "Firebase RTDB" };
         } catch (error) {
           console.warn("Firebase unavailable, using local leaderboard.", error);
+          firebaseReady = false;
           return { mode: "Local" };
         }
       }
@@ -301,13 +286,23 @@
       async function saveScore(name, score) {
         const cleanName = String(name || "Player").trim().slice(0, 16) || "Player";
         const safeScore = Math.max(0, Number(score) || 0);
-        if (firebaseReady && db) {
-          await firestoreApi.addDoc(firestoreApi.collection(db, leaderboardCollection), {
-            name: cleanName,
-            score: safeScore,
-            createdAt: firestoreApi.serverTimestamp()
-          });
-          return;
+        if (firebaseReady) {
+          try {
+            const response = await fetch(databasePath(), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: cleanName,
+                score: safeScore,
+                createdAt: Date.now()
+              })
+            });
+            if (!response.ok) throw new Error(`Realtime Database write failed: ${response.status}`);
+            return;
+          } catch (error) {
+            console.warn("Firebase save failed, using local leaderboard.", error);
+            firebaseReady = false;
+          }
         }
         const scores = readLocalScores();
         scores.push({ name: cleanName, score: safeScore, createdAt: Date.now() });
@@ -315,16 +310,24 @@
       }
 
       async function getScores() {
-        if (firebaseReady && db) {
-          const queryRef = firestoreApi.query(
-            firestoreApi.collection(db, leaderboardCollection),
-            firestoreApi.orderBy("score", "desc"),
-            firestoreApi.limit(8)
-          );
-          const snapshot = await firestoreApi.getDocs(queryRef);
-          return snapshot.docs.map((doc) => doc.data());
+        if (firebaseReady) {
+          try {
+            const response = await fetch(databasePath(), { method: "GET" });
+            if (!response.ok) throw new Error(`Realtime Database read failed: ${response.status}`);
+            const data = await response.json();
+            return Object.values(data || {})
+              .sort((a, b) => Number(b.score || 0) - Number(a.score || 0))
+              .slice(0, 8);
+          } catch (error) {
+            console.warn("Firebase read failed, using local leaderboard.", error);
+            firebaseReady = false;
+          }
         }
         return readLocalScores().sort((a, b) => b.score - a.score).slice(0, 8);
+      }
+
+      function databasePath() {
+        return `${realtimeDatabaseUrl.replace(/\/$/, "")}/${leaderboardCollection}.json`;
       }
 
       function readLocalScores() {
@@ -663,12 +666,16 @@
       }
 
       window.addEventListener("keydown", (event) => {
+        if (isTypingTarget(event.target)) return;
         if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD", "Space"].includes(event.code)) event.preventDefault();
         if (event.code === "Space" && state.running) togglePause();
         state.keys.add(event.code);
       });
 
-      window.addEventListener("keyup", (event) => state.keys.delete(event.code));
+      window.addEventListener("keyup", (event) => {
+        if (isTypingTarget(event.target)) return;
+        state.keys.delete(event.code);
+      });
       startButton.addEventListener("click", resetGame);
       pauseButton.addEventListener("click", togglePause);
       bindHold(leftButton, "ArrowLeft");
@@ -699,6 +706,12 @@
           ">": "&gt;",
           '"': "&quot;"
         }[char]));
+      }
+
+      function isTypingTarget(target) {
+        return target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target?.isContentEditable;
       }
 
       initScores().then(async ({ mode }) => {
